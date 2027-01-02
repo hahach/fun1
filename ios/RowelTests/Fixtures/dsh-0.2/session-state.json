@@ -1,0 +1,18 @@
+{
+  "endpoint": "session/state",
+  "args": {
+    "request": {
+      "sessionId": "session-8dce473f-5132-4d16-8230-0f128f60a0bf"
+    }
+  },
+  "result": {
+    "ok": true,
+    "value": {
+      "cursor": 16,
+      "active": true,
+      "running": true,
+      "queue": [],
+      "pendingInput": []
+    }
+  }
+}

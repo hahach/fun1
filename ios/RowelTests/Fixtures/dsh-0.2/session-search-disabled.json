@@ -1,0 +1,16 @@
+{
+  "endpoint": "session/searchStream",
+  "args": {
+    "request": {
+      "query": "fixture"
+    }
+  },
+  "frames": [
+    {
+      "type": "done",
+      "hasMore": false,
+      "available": false,
+      "complete": true
+    }
+  ]
+}

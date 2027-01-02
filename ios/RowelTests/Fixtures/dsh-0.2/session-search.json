@@ -1,0 +1,33 @@
+{
+  "endpoint": "session/searchStream",
+  "args": {
+    "request": {
+      "query": "zebra"
+    }
+  },
+  "frames": [
+    {
+      "type": "matches",
+      "items": [
+        {
+          "sessionId": "session-e56d9d1a-0a35-4d86-926a-36a197b4f116",
+          "title": "Zebra crossing",
+          "field": "prompt",
+          "snippet": "Where is the zebra crossing?",
+          "highlights": [
+            {
+              "start": 10,
+              "end": 15
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "done",
+      "hasMore": false,
+      "available": true,
+      "complete": true
+    }
+  ]
+}

@@ -1,0 +1,84 @@
+name: ios-ipa-tests
+
+# 单元测试（iOS 模拟器）。与 ios-ipa 分开成一条工作流：
+# 出包作业只负责 archive；release.mjs 等这条工作流，单测失败即中止出包。
+# 只在 fun1 上手动触发；私有仓不编译。
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-ipa-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit-tests:
+    name: unit tests (macos simulator)
+    runs-on: macos-26-intel
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: cache spm
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/Library/Caches/org.swift.swiftpm
+            ios/build/spm
+          key: spm-ios-tests-${{ hashFiles('Core/Package.swift', 'Core/Package.resolved', 'ios/project.yml') }}
+          restore-keys: spm-ios-
+
+      - name: xcodegen
+        run: |
+          xcodebuild -version
+          xcodebuild -version | grep -q 'Xcode 26.6' || { echo "Xcode 26.6 expected; update workflow deliberately"; exit 1; }
+          rm -rf xcodegen xcodegen.zip
+          curl -fsSL -o xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  xcodegen.zip" | shasum -a 256 -c -
+          unzip -q xcodegen.zip
+          echo "$PWD/xcodegen/bin" >> "$GITHUB_PATH"
+          # GITHUB_PATH 只对后续 step 生效，本 step 用绝对路径自检
+          "$PWD/xcodegen/bin/xcodegen" --version
+
+      - name: generate project
+        run: |
+          "$PWD/xcodegen/bin/xcodegen" generate
+
+      # project.yml 是 Info.plist 的唯一真源。
+      - name: verify generated plist
+        run: |
+          test -f Rowel/Info.plist
+          /usr/bin/plutil -lint Rowel/Info.plist
+          for key in CFBundleDisplayName CFBundleShortVersionString CFBundleVersion UILaunchScreen UISupportedInterfaceOrientations UIStatusBarStyle UIUserInterfaceStyle UIViewControllerBasedStatusBarAppearance NSFaceIDUsageDescription NSPhotoLibraryUsageDescription NSLocalNetworkUsageDescription ITSAppUsesNonExemptEncryption NSAppTransportSecurity; do
+            /usr/libexec/PlistBuddy -c "Print :$key" Rowel/Info.plist >/dev/null || { echo "Info.plist missing $key"; exit 1; }
+          done
+          /usr/libexec/PlistBuddy -c "Print :NSAppTransportSecurity:NSExceptionDomains:myailab.lan:NSExceptionAllowsInsecureHTTPLoads" Rowel/Info.plist >/dev/null || { echo "Info.plist missing myailab.lan ATS exception"; exit 1; }
+
+      # 取「最新 iOS runtime 里的第一台 iPhone」：部署目标跟着最新 iOS 走。
+      - name: pick simulator
+        id: sim
+        run: |
+          UDID=$(python3 Tools/pick-simulator.py)
+          echo "simulator=$UDID"
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+
+      - name: unit tests
+        run: |
+          xcodebuild test \
+            -project Rowel.xcodeproj \
+            -scheme Rowel \
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
+            -derivedDataPath build/dd-tests \
+            -clonedSourcePackagesDirPath build/spm \
+            -skipPackagePluginValidation \
+            -skipMacroValidation \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
